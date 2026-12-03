@@ -6,7 +6,7 @@ The ground station for Swamp Launch rockets. It receives telemetry from the rock
 
 Runs on Windows.
 
-**Just want to run it?** If someone has given you a `HERON` folder (or `HERON.zip`, unzipped), double-click `HERON.exe` in it. Nothing to install. Plug in the ground board and it connects on its own; press **Demo** to try it without hardware. The steps below are for building it from the code.
+**Just want to run it?** If someone has given you a `HERON` folder (or `HERON.zip`, unzipped), double-click `HERON.exe` in it. To make that folder yourself, see [step 5](#5-make-a-standalone-copy-for-another-laptop). Nothing to install. Plug in the ground board and it connects on its own; press **Demo** to try it without hardware. The steps below are for building it from the code.
 
 ## 1. One-time setup
 
@@ -64,7 +64,7 @@ If the board is unplugged or resets, the bar says the port was lost and the rece
 build_release.bat
 ```
 
-This builds `dist\HERON\` (and the same folder zipped as `dist\HERON.zip`): `HERON.exe`, the receiver, the demo flight, the test-site map and the rocket models. Everything is built into the exes, so the folder runs on any Windows PC without MSYS2. Copy the whole folder, not just `HERON.exe`. Put it somewhere you can write to, such as the Desktop or Documents, not Program Files: the logs are saved inside it.
+This builds `dist\HERON\` (and the same folder zipped as `dist\HERON.zip`): `HERON.exe`, the receiver, the demo flight, the test-site map and the rocket models. **`HERON.exe` is in `dist\HERON\`**, not next to `run.bat`: the `display.exe` there is the debug build of the same dashboard. Run `build_release.bat` again after any code change; the copy in `dist\HERON\` doesn't update by itself. Everything is built into the exes, so the folder runs on any Windows PC without MSYS2. Copy the whole folder, not just `HERON.exe`. Put it somewhere you can write to, such as the Desktop or Documents, not Program Files: the logs are saved inside it.
 
 The first run takes a few minutes (it builds raylib from `third_party\raylib` and ImGui into `obj_release\`); later runs take seconds. At the end it lists the DLLs each exe needs; a **NOT STANDALONE** line there means something didn't build in. Test the copy on a laptop that has never had MSYS2 before relying on it.
 
@@ -114,6 +114,7 @@ The `logs` folder is not uploaded to GitHub, so copy out any flights you want to
 
 | You see | What to do |
 |---|---|
+| Can't find `HERON.exe` | It's in `dist\HERON\`, made by `build_release.bat` (step 5). It isn't in the HERON folder itself and isn't on GitHub. |
 | `g++ not found` | `C:\msys64\ucrt64\bin` isn't on your PATH (setup step 3). Close and reopen the terminal after changing it. |
 | `'run.bat' is not recognized` | In PowerShell, type `.\run.bat`. Otherwise you're not in the HERON folder (step 2). |
 | A popup saying a `.dll` was not found (for example `libraylib.dll`) | raylib isn't installed (setup step 2) or PATH isn't set (setup step 3). |
