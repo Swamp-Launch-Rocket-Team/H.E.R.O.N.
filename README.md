@@ -6,6 +6,8 @@ The ground station for Swamp Launch rockets. It receives telemetry from the rock
 
 Runs on Windows.
 
+**Just want to run it?** If someone has given you a `HERON` folder (or `HERON.zip`, unzipped), double-click `HERON.exe` in it. Nothing to install. Plug in the ground board and it connects on its own; press **Demo** to try it without hardware. The steps below are for building it from the code.
+
 ## 1. One-time setup
 
 You only need to do this once per computer.
@@ -32,39 +34,49 @@ You only need to do this once per computer.
 
 In File Explorer, open the `HERON` folder, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens, already in the right folder.
 
-> **Using PowerShell or the VS Code terminal?** Put `.\` in front of the commands below, for example `.\run.bat demo`.
+> **Using PowerShell or the VS Code terminal?** Put `.\` in front of the commands below, for example `.\run.bat`.
 
 ## 3. Try the demo (no hardware needed)
 
 ```
-run.bat demo
+run.bat
 ```
 
-This plays a simulated flight, so you can check that everything works before connecting a board.
+then press **Demo** in the Receiver bar at the top of the dashboard. This plays a simulated flight, so you can check that everything works before connecting a board.
 
 - **The first run takes a few minutes** while it builds the graphics libraries. It hasn't frozen. Later runs take seconds.
-- Two windows open (see [What you should see](#what-you-should-see)).
-- The flight lasts a little over a minute: 10 seconds on the pad, launch, apogee around 480 m, and landing about 50 seconds after launch. When it ends, the console window closes and the dashboard shows **NO SIGNAL**.
+- The dashboard opens (see [What you should see](#what-you-should-see)), with a console window behind it for messages.
+- The flight lasts a little over a minute: 10 seconds on the pad, launch, apogee around 480 m, and landing about 50 seconds after launch. When it ends, the bar says **Demo finished** and the dashboard shows **NO SIGNAL**.
 
 ## 4. Run with the real ground board
 
-1. Plug the ground board into USB.
-2. Find its COM port: right-click Start, open **Device Manager** and expand **Ports (COM & LPT)**. The board shows up as something like `USB Serial Device (COM4)`. Not sure which one it is? Unplug the board and plug it back in; the one that disappears and comes back is the board.
-3. Close anything else that might be using the port, such as a PlatformIO or Arduino serial monitor.
-4. Run it with your port number:
+1. Close anything else that might be using the board's port, such as a PlatformIO or Arduino serial monitor.
+2. Plug the ground board into USB.
+3. Run `run.bat` (or double-click `HERON.exe` in a standalone copy).
 
-   ```
-   run.bat COM4
-   ```
+The dashboard finds the board by its USB ID and connects on its own; the Receiver bar shows **Connected to COM6** (or whichever port). If it doesn't, pick the port from the dropdown, where the board is marked **(H.E.R.O.N board)**, and press **Connect**. A port marked **(bootloader)** is the board in flashing mode, not sending telemetry.
 
-If the board isn't plugged in yet, or it resets, the ground station keeps trying and reconnects on its own.
+If the board is unplugged or resets, the bar says the port was lost and the receiver reconnects on its own when it comes back.
+
+## 5. Make a standalone copy (for another laptop)
+
+```
+build_release.bat
+```
+
+This builds `dist\HERON\` (and the same folder zipped as `dist\HERON.zip`): `HERON.exe`, the receiver, the demo flight, the test-site map and the rocket models. Everything is built into the exes, so the folder runs on any Windows PC without MSYS2. Copy the whole folder, not just `HERON.exe`. Put it somewhere you can write to, such as the Desktop or Documents, not Program Files: the logs are saved inside it.
+
+The first run takes a few minutes (it builds raylib from `third_party\raylib` and ImGui into `obj_release\`); later runs take seconds. At the end it lists the DLLs each exe needs; a **NOT STANDALONE** line there means something didn't build in. Test the copy on a laptop that has never had MSYS2 before relying on it.
 
 ## What you should see
 
-Two windows:
+One window, **High Elevation Radio Observation Network**. Across the top, the **Receiver bar**:
 
-- **gcs** (a console window) prints one line for every packet received: flight time, flight state, altitude, battery, GPS fix and satellites, position, and signal strength.
-- **Swamp Launch GCS** (the dashboard) shows four panels:
+- The COM port dropdown, **Connect** / **Disconnect**, and **Demo** (greyed out while connected, so a live session can't be replaced by accident).
+- What the receiver is doing: **Connected to COM6**, **COM6 lost** (reconnecting), **Stopped**, **Demo: simulated flight**, and any error in red.
+- The log file being shown.
+
+Below it, four panels:
 
 | Panel | What it shows |
 |---|---|
@@ -85,14 +97,16 @@ Status messages:
 - **NO PACKET**: nothing has been received yet.
 - **NO SIGNAL** (red): packets were arriving and then stopped. The panels turn grey and keep the last values received.
 
-To stop, close both windows.
+To stop, close the window. That also stops the receiver.
 
 ## Where the data goes
 
-Every run creates two files in the `logs` folder, named after the date and time it started:
+Each time the dashboard is opened and connects, it creates two files in the `logs` folder, named after the date and time it connected:
 
-- `YYYYMMDD_HHMMSS_raw.log`: every line received from the board, exactly as it arrived, with the PC's time.
+- `YYYYMMDD_HHMMSS_raw.log`: every line received from the board, exactly as it arrived, with the PC's time, plus lines starting with `#` for the receiver's own events (`# COM6 opened`, `# COM6 lost`, `# COM6 stopped`).
 - `YYYYMMDD_HHMMSS_decoded.csv`: one row per packet in real units (metres, volts, g). Opens in Excel.
+
+Disconnecting and connecting again, or the receiver being restarted after a crash, carries on in the same two files, so the pad reference, peak altitude and T+ aren't reset. Demo runs are saved as `..._demo_raw.log` and `..._demo_decoded.csv`.
 
 The `logs` folder is not uploaded to GitHub, so copy out any flights you want to keep.
 
@@ -102,28 +116,35 @@ The `logs` folder is not uploaded to GitHub, so copy out any flights you want to
 |---|---|
 | `g++ not found` | `C:\msys64\ucrt64\bin` isn't on your PATH (setup step 3). Close and reopen the terminal after changing it. |
 | `'run.bat' is not recognized` | In PowerShell, type `.\run.bat`. Otherwise you're not in the HERON folder (step 2). |
-| `usage: run.bat demo  or  run.bat COM4` | Add `demo` or your COM port after `run.bat`. Double-clicking run.bat won't work. |
 | A popup saying a `.dll` was not found (for example `libraylib.dll`) | raylib isn't installed (setup step 2) or PATH isn't set (setup step 3). |
 | `cannot find -lraylib` or `raylib.h: No such file` while building | raylib isn't installed (setup step 2). |
 | The ground track shows the test-site map instead of the launch site | No internet connection when the first GPS position arrived. The track and markers still work; restart the dashboard once you're online to download the map. |
-| The gcs window stays empty | Wrong COM port, or another program has the port open. Check Device Manager and close any serial monitors. |
-| The dashboard says NO PACKET forever | The gcs window was closed, or the programs were started from a different folder. Start them with `run.bat` from the HERON folder. |
+| The bar stays on **Waiting for COM6** | Wrong port, or another program has the port open. Close any serial monitors, then pick the port marked **(H.E.R.O.N board)** and press **Connect**. |
+| The dropdown says **no COM ports**, or no port is marked (H.E.R.O.N board) | The board isn't plugged in or isn't running its program. A port marked (bootloader) means it's in flashing mode: press its RESET button. |
+| Red: **another receiver is already running** | A receiver from an earlier session is still going (for example one started by hand with `gcs.exe COM6`). Close it, then press **Connect**. |
+| **Connected**, but the dashboard says NO PACKET | The ground board is working but hearing nothing from the rocket. Check that the rocket is on and its radio settings match the ground board's. |
 
 ## How it works (for developers)
 
 ```
 ground board (USB)  →  gcs.exe  →  logs\*_raw.log  →  display.exe
+                         ↑ started, stopped and restarted by display.exe (receiver.cpp)
 ```
 
-- **gcs.exe** reads lines from the COM port (or from piped input), checks and decodes each packet, prints it, and writes both log files.
-- **display.exe** is the dashboard, built with [raylib](https://www.raylib.com/) (window and 3D view), [Dear ImGui](https://github.com/ocornut/imgui) (user interface, connected to raylib through [rlImGui](https://github.com/raylib-extras/rlImGui)) and [ImPlot](https://github.com/epezent/implot) (plots). It reads the newest `_raw.log` in `logs` and switches to a newer one within a second when a new session starts.
-- **fake_rx.exe** prints a simulated flight in the same format as the ground board. `run.bat demo` pipes it into gcs: `fake_rx.exe | gcs.exe`.
+- **gcs.exe** (`heron-rx.exe` in the standalone copy) reads lines from the COM port (or from piped input), checks and decodes each packet, prints it, and writes both log files. `gcs.exe COM6 --log logs\NAME` writes `NAME_raw.log` and `NAME_decoded.csv`, appending if they exist; without `--log` it picks a new name from the time.
+- **display.exe** (`HERON.exe`) is the dashboard, built with [raylib](https://www.raylib.com/) (window and 3D view), [Dear ImGui](https://github.com/ocornut/imgui) (user interface, connected to raylib through [rlImGui](https://github.com/raylib-extras/rlImGui)) and [ImPlot](https://github.com/epezent/implot) (plots). It starts gcs.exe with no window, tells it which log to write, and follows that log.
+- **fake_rx.exe** prints a simulated flight in the same format as the ground board. The **Demo** button pipes it into gcs, like `fake_rx.exe | gcs.exe`.
 
-The log file is the only connection between gcs.exe and display.exe. If you close the dashboard, reopening it (from the HERON folder) replays the current session from the start, so nothing is lost.
+The receiver is a separate program on purpose: if the dashboard crashes, the receiver keeps logging. Reopening the dashboard finds the receiver still running and follows its log from the start, so nothing is lost. If the receiver itself stops unexpectedly, the dashboard restarts it on the same log.
+
+How the two talk, besides the log:
+
+- **`Local\HERON_rx`** (a named mutex): held by a running gcs.exe. A second gcs.exe sees it and quits with exit code 1; the dashboard checks it to see whether a receiver is running.
+- **`Local\HERON_rx_stop`** (a named event): set it and gcs.exe writes `# COM6 stopped`, prints its summary and exits within about 250 ms. To stop a receiver by hand from PowerShell: `[System.Threading.EventWaitHandle]::OpenExisting("Local\HERON_rx_stop").Set()`
 
 ### Building by hand
 
-`run.bat` builds everything before it launches. To build separately:
+`run.bat` builds everything before it launches (a debug build that uses MSYS2's raylib DLL; `build_release.bat` makes the standalone one). To build separately:
 
 ```
 build_display.bat
@@ -147,14 +168,17 @@ Each check prints PASS or FAIL, and the exit code is the number of failures.
 | File | What it does |
 |---|---|
 | `gcs.cpp` | Receiver, decoder and logger |
-| `display.cpp` | Dashboard |
+| `display.cpp` | Dashboard, including the Receiver bar |
+| `receiver.cpp`, `include/receiver.h` | Starts, stops and restarts the receiver for the dashboard, and runs the demo (separate from `display.cpp` because of `windows.h`) |
+| `ports.cpp`, `include/ports.h` | Lists COM ports and spots the H.E.R.O.N board by its USB ID (`239A:8113`; `303A:1001` is its bootloader) |
+| `list_ports.cpp` | Prints what `ports.cpp` finds: `g++ -std=c++17 -I include list_ports.cpp ports.cpp -o list_ports.exe -lsetupapi` |
 | `fake_rx.cpp` | Simulated flight; change the constants at the top to change the flight |
 | `main.cpp` | Unit tests |
 | `include/rasalhague_packet.h` | The 107-byte telemetry packet (from Alex's flight firmware) |
 | `include/rx_line.h` | Parses one line from the ground board: `{"type":"rx","rssi":...,"snr":...,"hex":"..."}` |
 | `include/line_reader.h` | Splits incoming bytes into lines |
 | `include/session_log.h` | Writes the raw log and the CSV |
-| `include/log_tail.h` | Lets the dashboard follow the newest log |
+| `include/log_tail.h` | Lets the dashboard follow a log as it's written: the session it started, or the newest one |
 | `include/flight_stats.h` | Height above pad, peak altitude, vertical speed, T+, flight computer reboots; ground-track positions and smoothing |
 | `include/history.h` | Data behind the graphs |
 | `include/orientation.h` | Works out the rocket's orientation from the telemetry for the 3D view |
@@ -163,8 +187,9 @@ Each check prints PASS or FAIL, and the exit code is the number of failures.
 | `include/map_image.h` | Loads the map image for the ground track |
 | `maps/` | Test-site map; the downloaded `live_site` map is saved here too (not uploaded to GitHub) |
 | `resources/models/` | Rocket 3D models by Will Huff (see `SOURCE.txt`) |
-| `run.bat`, `build_display.bat` | Build and launch scripts |
-| `third_party/` | Dear ImGui, ImPlot, rlImGui and stb source |
+| `run.bat`, `build_display.bat` | Debug build and launch |
+| `build_release.bat` | Standalone build into `dist\HERON\` |
+| `third_party/` | Dear ImGui, ImPlot, rlImGui, stb, and raylib 6.2 source (used only by `build_release.bat`) |
 
 ### Bench mode
 

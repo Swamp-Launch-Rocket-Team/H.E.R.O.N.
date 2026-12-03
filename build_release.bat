@@ -55,8 +55,8 @@ for %%o in (obj_release\raylib\*.o) do set OBJS=!OBJS! %%o
 rem -mwindows: no console window behind the dashboard.
 g++ %OPT% -Wall -Wextra -mwindows -I %RL% -I include -I third_party\imgui-master ^
   -I third_party\rlImGui -I third_party\implot -I third_party\stb ^
-  display.cpp map_download.cpp !OBJS! -o %OUT%\HERON.exe ^
-  %STATIC% -lopengl32 -lgdi32 -lwinmm -lshell32 -lurlmon || goto :link_failed
+  display.cpp map_download.cpp receiver.cpp ports.cpp !OBJS! -o %OUT%\HERON.exe ^
+  %STATIC% -lopengl32 -lgdi32 -lwinmm -lshell32 -lurlmon -lsetupapi || goto :link_failed
 
 echo Building heron-rx.exe and fake_rx.exe
 g++ %OPT% -Wall -Wextra -I include gcs.cpp -o %OUT%\heron-rx.exe %STATIC% || exit /b 1
@@ -79,6 +79,7 @@ for %%e in (%OUT%\HERON.exe %OUT%\heron-rx.exe %OUT%\fake_rx.exe) do (
 powershell -NoProfile -Command "Compress-Archive -Path '%OUT%' -DestinationPath 'dist\HERON.zip' -Force" || exit /b 1
 echo.
 echo Done: %OUT%\  and  dist\HERON.zip
+echo Double-click %OUT%\HERON.exe to run it. Copy the whole HERON folder to use it on another PC.
 exit /b 0
 
 :link_failed

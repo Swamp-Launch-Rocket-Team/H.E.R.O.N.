@@ -23,5 +23,6 @@ set OBJS=
 for %%o in (obj\*.o) do set OBJS=!OBJS! %%o
 g++ -g -Wall -Wextra -std=c++17 -I include -I third_party\imgui-master ^
   -I third_party\rlImGui -I third_party\implot -I third_party\stb ^
-  display.cpp map_download.cpp !OBJS! -o display.exe -lraylib -lopengl32 -lgdi32 -lwinmm -lurlmon || exit /b 1
+  display.cpp map_download.cpp receiver.cpp ports.cpp !OBJS! -o display.exe ^
+  -lraylib -lopengl32 -lgdi32 -lwinmm -lurlmon -lsetupapi || exit /b 1
   echo Done: display.exe
