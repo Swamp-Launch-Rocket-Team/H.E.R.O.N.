@@ -1,6 +1,7 @@
 // display.cpp: the H.E.R.O.N ground station dashboard.
 // raylib owns the window and OpenGL context; rlImGui draws Dear ImGui (and ImPlot) through it.
-// It follows the newest logs/*_raw.log that gcs.exe writes; start it from the H.E.R.O.N folder.
+// It starts the receiver (receiver.h) and follows the log it writes; the Receiver bar at the top
+// picks the port, connects, disconnects and runs the demo.
 #include "imgui.h"
 #include "raylib.h"
 #include "rlImGui.h"
@@ -14,7 +15,11 @@
 #include "history.h"
 #include "rocket_view.h"
 #include "orientation.h"
+#include "receiver.h"
+#include "ports.h"
+#include <vector>
 #include <cmath>
+#include <cstring>
 #include <stdio.h>
 #ifndef STB_IMAGE_STATIC
 #define STB_IMAGE_STATIC   // must match map_image.h: raylib has its own stbi_* functions
@@ -113,6 +118,63 @@ int main(int, char**)
     bool follow = true;
     double x_min = -30, x_max = 2;
     std::string line;
+
+    // Receiver (see receiver.h). The display starts it, stops it when the window closes, and restarts
+    // it on the same session if it crashes. A receiver already running when the display opens (left
+    // by a display that crashed, or started by run.bat) is followed instead of starting a second one.
+    Receiver receiver;
+    std::vector<SerialPort> ports = list_serial_ports();
+    std::string port_choice;        // port picked in the dropdown
+    std::string rx_port;            // port the receiver was started on
+    std::string session;            // log name for this run's receiver; kept across reconnects
+    std::string follow_path;        // raw log to follow; empty: the newest in logs\ (attached receiver)
+    std::string rx_status;          // what the receiver is doing, mostly from its "# ..." log lines
+    std::string rx_error;
+    bool auto_connect = true;       // connect as soon as a H.E.R.O.N board is plugged in
+    bool attached = Receiver::any_running();
+    long long next_port_scan_ms = 0;
+    long long last_restart_ms = 0;
+
+    // Keep the picked port if it's still there, else the first H.E.R.O.N board, else the first port.
+    auto pick_port = [&](){
+        for(const auto& p : ports) if(p.name == port_choice) return;
+        port_choice.clear();
+        for(const auto& p : ports) if(p.heron_board){ port_choice = p.name; return; }
+        if(!ports.empty()) port_choice = ports[0].name;
+    };
+    auto connect = [&](const std::string& port){
+        rx_error.clear();
+        if(receiver.started() || Receiver::any_running()) receiver.stop();
+        attached = false;
+        if(session.empty()) session = new_session_name();
+        if(receiver.start(port, session, rx_error)){
+            rx_port = port;
+            follow_path = session + "_raw.log";
+            rx_status = "Waiting for " + port;
+        }
+    };
+    auto start_demo = [&](){
+        rx_error.clear();
+        if(receiver.started() || Receiver::any_running()) receiver.stop();
+        attached = false;
+        auto_connect = false;       // don't jump to the board halfway through the demo
+        std::string demo_session = new_session_name("_demo");
+        if(receiver.start_demo(demo_session, rx_error)){
+            rx_port.clear();
+            follow_path = demo_session + "_raw.log";
+            rx_status = "Demo: simulated flight";
+        }
+    };
+    auto disconnect = [&](){
+        receiver.stop();
+        attached = false;
+        auto_connect = false;       // until Connect is pressed again
+        rx_status = "Disconnected";
+    };
+    if(attached) rx_status = "Following a receiver that was already running";
+    else rx_status = "Not connected";
+    pick_port();
+
     if(have_packet) last_packet_ms = SessionLog::now_ms();
     double limit_s = std::max(3 * expected_interval_s(pkt.flight_state), 2.0);
     /*
@@ -133,8 +195,55 @@ int main(int, char**)
         double fix_age_s = (SessionLog::now_ms() - last_good_fix_ms) / 1000.0;
         if(SessionLog::now_ms() >= next_check_ms){
             
+            long long now_ms = SessionLog::now_ms();
+            // The receiver we started has exited
+            if(receiver.started() && !receiver.running()){
+                int code = receiver.exit_code();
+                bool was_demo = receiver.is_demo();
+                receiver.stop();                    // already exited: just closes its handles
+                if(was_demo) rx_status = "Demo finished";
+                else if(code == 1){
+                    rx_error = "The receiver didn't start: another receiver is already running, or logs\\ can't be written";
+                    auto_connect = false;
+                }
+                else if(now_ms - last_restart_ms > 5000){
+                    // Crashed: start it again on the same session, so the log and the stats carry on
+                    last_restart_ms = now_ms;
+                    connect(rx_port);
+                    rx_status = "Receiver restarted after it stopped unexpectedly";
+                }
+                else{
+                    rx_error = "The receiver keeps stopping. Press Connect to try again";
+                    auto_connect = false;
+                }
+            }
+            if(attached && !Receiver::any_running()){
+                attached = false;
+                rx_status = "The receiver that was running has stopped";
+            }
+            // New ports, and connecting by itself once a H.E.R.O.N board appears
+            if(!receiver.started() && now_ms >= next_port_scan_ms){
+                ports = list_serial_ports();
+                pick_port();
+                next_port_scan_ms = now_ms + 2000;
+                if(auto_connect && !Receiver::any_running()){
+                    for(const auto& p : ports) if(p.heron_board){
+                        port_choice = p.name;
+                        connect(p.name);
+                        break;
+                    }
+                }
+            }
+
             std::string before = tail.current();
-            tail.follow_newest("logs");
+            if(follow_path.empty()) tail.follow_newest("logs");
+            else tail.follow(follow_path);
+            // Attached to a receiver left running: reconnecting carries on its session, not a new one
+            const std::string RAW = "_raw.log";
+            const std::string& cur = tail.current();
+            if(attached && session.empty() && cur.size() > RAW.size() && cur.find("_demo") == std::string::npos
+               && cur.compare(cur.size() - RAW.size(), RAW.size(), RAW) == 0)
+                session = cur.substr(0, cur.size() - RAW.size());
             if(tail.current() != before) {
                 stats = FlightStats{};
                 hist.clear(); orient = OrientationTracker{};
@@ -194,6 +303,9 @@ int main(int, char**)
                 }
                 
             } 
+            else if(text.rfind("# ", 0) == 0){
+                rx_status = text.substr(2);         // the receiver's own events: "COM6 opened", "COM6 lost", ...
+            }
             else{
                 GsLine new_gs;
                 if(parse_gs_line(text,new_gs) && gps_fix_usable(new_gs.fix, new_gs.sats)){
@@ -224,6 +336,65 @@ int main(int, char**)
 }
         // Start the ImGui frame (rlImGuiBegin calls ImGui::NewFrame)
         rlImGuiBegin();
+        // Receiver bar across the top. The panels below lay out in what's left (vp->WorkPos/WorkSize).
+        if(ImGui::BeginMainMenuBar()){
+            bool real_running = (receiver.started() && !receiver.is_demo()) || attached;
+            bool demo_running = receiver.started() && receiver.is_demo();
+            ImGui::TextUnformatted("Receiver");
+            ImGui::BeginDisabled(real_running);
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+            std::string preview = port_choice.empty() ? std::string("no COM ports") : port_choice;
+            for(const auto& p : ports) if(p.name == port_choice && p.heron_board) preview += " (H.E.R.O.N board)";
+            if(ImGui::BeginCombo("##port", preview.c_str(), ImGuiComboFlags_HeightLarge)){
+                if(ImGui::IsWindowAppearing()){ ports = list_serial_ports(); pick_port(); }
+                for(const auto& p : ports){
+                    std::string label = p.name + "   " + p.description;
+                    if(p.heron_board) label += "   (H.E.R.O.N board)";
+                    else if(p.bootloader) label += "   (bootloader: for flashing)";
+                    if(ImGui::Selectable(label.c_str(), p.name == port_choice)) port_choice = p.name;
+                }
+                if(ports.empty()) ImGui::TextDisabled("No COM ports. Is the ground board plugged in?");
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            if(real_running){
+                if(ImGui::Button("Disconnect")) disconnect();
+            }
+            else{
+                ImGui::BeginDisabled(port_choice.empty());
+                if(ImGui::Button("Connect")){ auto_connect = true; connect(port_choice); }
+                ImGui::EndDisabled();
+            }
+            if(demo_running){
+                if(ImGui::Button("Stop demo")){ receiver.stop(); rx_status = "Demo stopped"; }
+            }
+            else{
+                ImGui::BeginDisabled(real_running);   // never replace a live session by accident
+                if(ImGui::Button("Demo")) start_demo();
+                ImGui::EndDisabled();
+            }
+            ImGui::Separator();
+            auto ends_with = [](const std::string& t, const char* end){
+                size_t n = std::strlen(end);
+                return t.size() >= n && t.compare(t.size() - n, n, end) == 0;
+            };
+            if(ends_with(rx_status, " opened"))
+                ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1), "Connected to %s", rx_status.substr(0, rx_status.size() - 7).c_str());
+            else if(ends_with(rx_status, " lost"))
+                ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1), "%s lost: board unplugged or reset. Reconnecting...", rx_status.substr(0, rx_status.size() - 5).c_str());
+            else if(ends_with(rx_status, " stopped"))
+                ImGui::TextDisabled("Stopped");
+            else ImGui::TextUnformatted(rx_status.c_str());
+            if(!rx_error.empty()){
+                ImGui::Separator();
+                ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1), "%s", rx_error.c_str());
+            }
+            if(!follow_path.empty() || !tail.current().empty()){
+                ImGui::Separator();
+                ImGui::TextDisabled("%s", tail.current().c_str());
+            }
+            ImGui::EndMainMenuBar();
+        }
         //Split Display into 3 windows
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImVec2 origin = vp->WorkPos;    // top-left of the usable area
@@ -434,6 +605,9 @@ int main(int, char**)
         rlImGuiEnd();
         EndDrawing();
     }
+
+    // Closing the window stops the receiver, including one this display attached to.
+    if(receiver.started() || Receiver::any_running()) receiver.stop();
 
     // Cleanup (rlImGuiShutdown destroys the ImGui context)
     if (map.tex.id != 0) UnloadTexture(map.tex);

@@ -141,6 +141,12 @@ void Receiver::stop(int timeout_ms){
         close_handles();
         return;
     }
+    // Ours has already exited (finished, crashed, or refused to start because another receiver is
+    // running): only tidy up. Setting the stop event now would stop that other receiver.
+    if(process && !running()){
+        close_handles();
+        return;
+    }
     // Ask it to stop, but only if one is running: the event resets when the receiver reads it,
     // so a stop set with no receiver to read it would stop the next one as soon as it started.
     if(any_running()){
