@@ -34,6 +34,7 @@ HANDLE open_port(const std::string& name){
 
 
 int main(int argc, char** argv){
+    HANDLE stop = CreateEventA(nullptr, FALSE, FALSE, "Local\\HERON_rx_stop");
     SessionLog log;
     LineReader reader;
     RxLine rx;
@@ -75,14 +76,27 @@ int main(int argc, char** argv){
     if(argc > 1){
         std::string port = argv[1];
         HANDLE h = INVALID_HANDLE_VALUE;      // INVALID = "port not open"
+        
         while(true){
+            if(WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) { 
+                if(h != INVALID_HANDLE_VALUE) CloseHandle(h);
+                log.line("# " + port + " stopped");
+                break;
+            }
             if(h == INVALID_HANDLE_VALUE){ // no port: try to open
                 h = open_port(port);
                 if(h == INVALID_HANDLE_VALUE){Sleep(250); continue;}
                 log.line("# " + port + " opened");
             }
+            HANDLE one = CreateMutexA(nullptr, FALSE, "Local\\HERON_rx");
+            if(GetLastError() == ERROR_ALREADY_EXISTS){ 
+                if(h != INVALID_HANDLE_VALUE) CloseHandle(h);
+                log.line("Another instance of GCS is running.");
+                break;
+                /* another gcs is running */ }
             char buf[1024];
-            DWORD got = 0;   
+            DWORD got = 0;
+            
             if(!ReadFile(h, buf, sizeof buf, &got, nullptr)){
                 CloseHandle(h);
                 h = INVALID_HANDLE_VALUE;
@@ -94,10 +108,11 @@ int main(int argc, char** argv){
             while(reader.next_line(line)) handle_line(line);
         }
     }
-        
-    while(std::fgets(chunk, sizeof chunk, stdin)){
-        reader.feed(chunk, std::strlen(chunk));
-        while(reader.next_line(line)) handle_line(line);
+    else{
+        while(std::fgets(chunk, sizeof chunk, stdin)){
+            reader.feed(chunk, std::strlen(chunk));
+            while(reader.next_line(line)) handle_line(line);
+        }
     }
     std::printf("good %zu, skipped %zu, wrong size %zu, dropped %zu\n",
             goodPackets, skippedLines, wrongSizePkt, reader.dropped_Count());

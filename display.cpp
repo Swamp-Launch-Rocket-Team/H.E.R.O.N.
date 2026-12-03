@@ -36,6 +36,9 @@ int main(int, char**)
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(1280, 800, "High Elevation Radio Observation Network");
     SetExitKey(KEY_NULL);                     // raylib closes on Esc by default; not on launch day
+    // Work from the exe's own folder, so logs\, maps\, resources\ and imgui.ini are found
+    // however the app was started (shortcut, double-click, another folder).
+    ChangeDirectory(GetApplicationDirectory());
     float main_scale = GetWindowScaleDPI().x; // monitor scale, e.g. 1.5 at 150%
     SetWindowSize((int)(1280 * main_scale), (int)(800 * main_scale));
 

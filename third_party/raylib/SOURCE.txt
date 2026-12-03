@@ -1,0 +1,3 @@
+raylib 6.2 source (src/ only), from https://github.com/raysan5/raylib/releases/tag/6.2
+Used by build_release.bat to build raylib (with its bundled GLFW) into HERON.exe, so the
+release needs no DLLs. Dev builds (run.bat, build_display.bat) still use MSYS2's raylib 6.2.
