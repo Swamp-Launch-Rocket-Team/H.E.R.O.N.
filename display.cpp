@@ -202,6 +202,11 @@ int main(int, char**)
                 bool was_demo = receiver.is_demo();
                 receiver.stop();                    // already exited: just closes its handles
                 if(was_demo) rx_status = "Demo finished";
+                else if(code == 0){
+                    // Stopped on purpose by something other than this display (the stop event)
+                    rx_status = "Receiver stopped";
+                    auto_connect = false;
+                }
                 else if(code == 1){
                     rx_error = "The receiver didn't start: another receiver is already running, or logs\\ can't be written";
                     auto_connect = false;
@@ -249,6 +254,8 @@ int main(int, char**)
                 hist.clear(); orient = OrientationTracker{};
                 rocket_smooth = SmoothedPos{}; gs_smooth = SmoothedPos{}; prev_state = 0xFF;
                 have_map_fix = false;
+                // A different session (e.g. the demo, then the real board): don't show its last packet
+                have_packet = false; have_good_fix = false;
             }
             next_check_ms = SessionLog::now_ms() + 1000;
         }
