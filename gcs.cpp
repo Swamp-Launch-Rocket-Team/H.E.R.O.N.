@@ -34,6 +34,11 @@ HANDLE open_port(const std::string& name){
 
 
 int main(int argc, char** argv){
+    [[maybe_unused]] HANDLE one = CreateMutexA(nullptr, FALSE, "Local\\HERON_rx"); // held until exit: tells others a receiver is running
+    if(GetLastError() == ERROR_ALREADY_EXISTS){
+        std::fprintf(stderr, "Another H.E.R.O.N receiver is already running.\n");
+        return 1;
+    }
     HANDLE stop = CreateEventA(nullptr, FALSE, FALSE, "Local\\HERON_rx_stop");
     SessionLog log;
     LineReader reader;
@@ -88,12 +93,6 @@ int main(int argc, char** argv){
                 if(h == INVALID_HANDLE_VALUE){Sleep(250); continue;}
                 log.line("# " + port + " opened");
             }
-            HANDLE one = CreateMutexA(nullptr, FALSE, "Local\\HERON_rx");
-            if(GetLastError() == ERROR_ALREADY_EXISTS){ 
-                if(h != INVALID_HANDLE_VALUE) CloseHandle(h);
-                log.line("Another instance of GCS is running.");
-                break;
-                /* another gcs is running */ }
             char buf[1024];
             DWORD got = 0;
             

@@ -125,6 +125,7 @@ static void test_rasalhague_packet(){
 }
 
 int main(){
+
     test_line_reader();
     test_parse_rx_line();
     test_hex();

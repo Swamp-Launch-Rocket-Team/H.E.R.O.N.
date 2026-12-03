@@ -31,6 +31,8 @@ struct FlightStats{
     long long last_pc_ms = 0;
     bool      have_fc = false;
     int       reboots = 0;
+    int       reboots_at_liftoff = 0; // reboots seen before liftoff; more than this = rebooted in flight
+    int       false_starts = 0;       // launches the rocket took back (handling on the pad)
     double t_plus_s = 0; //time since liftoff
     double vspeed_ms = 0; // m/s, up is positive
     double accel_total_g = 0;
@@ -119,6 +121,16 @@ inline void update_stats(FlightStats& s, const TelemetryPacket& p, long long pc_
     if(!s.have_origin && gps_fix_usable(p.gps_fix_type, p.gps_num_sats)){
         s.origin_lat = p.gps_latitude_deg; s.origin_lon = p.gps_longitude_deg; s.have_origin = true;
     }
+    // Back in PAD with no reboot since liftoff: the rocket rejected the launch (it was handling, see
+    // flight_logic.h in the rocket firmware), so start over. PAD after a reboot in flight is different:
+    // the board lost power and came back in PAD, and the flight is still on (T+ keeps counting).
+    if(p.flight_state == STATE_PAD && s.launched && s.reboots == s.reboots_at_liftoff){
+        s.launched = false;
+        s.liftoff_ms = 0;
+        s.t_plus_s = 0;
+        s.peak_agl_m = 0;
+        s.false_starts++;
+    }
     if(p.flight_state == STATE_PAD && !s.launched){
         if(s.have_pad == false) {s.pad_alt_m = p.baro_alt_m; s.have_pad = true;}
         s.pad_alt_m += PAD_SMOOTHING *(p.baro_alt_m - s.pad_alt_m);
@@ -129,7 +141,7 @@ inline void update_stats(FlightStats& s, const TelemetryPacket& p, long long pc_
         }
     }
     s.agl_m = p.baro_alt_m - s.pad_alt_m;
-    if(p.flight_state != STATE_PAD && !s.launched){ s.launched = true; s.liftoff_ms = s.t_ms; }
+    if(p.flight_state != STATE_PAD && !s.launched){ s.launched = true; s.liftoff_ms = s.t_ms; s.reboots_at_liftoff = s.reboots; }
     if(s.launched){
         s.t_plus_s = (s.t_ms - s.liftoff_ms) / 1000.0;
         s.peak_agl_m = std::max(s.agl_m, s.peak_agl_m);
