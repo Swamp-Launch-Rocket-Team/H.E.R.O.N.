@@ -5,6 +5,9 @@
 #include <line_reader.h>
 #include <rx_line.h>
 #include <rasalhague_packet.h>
+#include <session_log.h>
+#include <log_tail.h>
+#include <filesystem>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -124,12 +127,59 @@ static void test_rasalhague_packet(){
            "callsign is null-terminated even if the board sends 8 letters");
 }
 
-int main(){
+// A restarted receiver (same --log name) appends to the same files: one CSV header, every row kept,
+// and the display's LogTail::follow reads the whole session from that one file.
+static void test_session_log_append(){
+    const std::string base = "logs/_unit_test";
+    std::error_code ec;
+    std::filesystem::remove(base + "_raw.log", ec);
+    std::filesystem::remove(base + "_decoded.csv", ec);
 
+    RxLine rx;
+    TelemetryPacket pkt;
+    uint8_t bytes[255];
+    bool decoded = parse_rx_line(TEST_LINE, rx);
+    size_t n = rx.hex.size() / 2;
+    decoded = decoded && hex_to_bytes(rx.hex, bytes, n) && decodeTelemetryPacket(bytes, n, pkt);
+    expect(decoded, "test packet decodes (needed by the log tests)");
+
+    for(int run = 0; run < 2; run++){          // two receiver runs, same session name
+        SessionLog log;
+        expect(log.open(base), "SessionLog opens a named session");
+        log.line(TEST_LINE);
+        log.packet(pkt, rx);
+    }                                          // destructor closes the files
+
+    int headers = 0, rows = 0;
+    if(std::FILE* f = std::fopen((base + "_decoded.csv").c_str(), "r")){
+        char buf[1024];
+        while(std::fgets(buf, sizeof buf, f)){
+            if(std::strncmp(buf, "pc_time_ms,", 11) == 0) headers++; else rows++;
+        }
+        std::fclose(f);
+    }
+    expect(headers == 1, "restarting the receiver doesn't write the CSV header again");
+    expect(rows == 2, "both runs' rows are kept in the CSV");
+
+    LogTail tail;
+    expect(!tail.follow(base + "_missing_raw.log"), "LogTail::follow is false until the log exists");
+    expect(tail.follow(base + "_raw.log"), "LogTail::follow opens the named log");
+    std::string line;
+    int lines = 0;
+    while(tail.next_line(line)) lines++;
+    expect(lines == 2, "LogTail::follow reads both runs from the one file");
+    expect(tail.follow(base + "_raw.log") && !tail.next_line(line), "following the same log again doesn't restart it");
+
+    std::filesystem::remove(base + "_raw.log", ec);
+    std::filesystem::remove(base + "_decoded.csv", ec);
+}
+
+int main(){
     test_line_reader();
     test_parse_rx_line();
     test_hex();
     test_rasalhague_packet();
+    test_session_log_append();
     if(failures == 0) std::printf("\nALL PASS\n");
     else std::printf("\n%d FAILED\n", failures);
     return failures;

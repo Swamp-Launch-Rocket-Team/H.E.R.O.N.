@@ -13,7 +13,7 @@ class SessionLog{
     std::FILE* raw = nullptr; //every line exactly as recieved
     std::FILE* csv = nullptr; //one row per line
     public:
-        bool open(); // make logs/, open both files, write the CSV header
+        bool open(const std::string& base = ""); // make logs/, open both files, write the CSV header
         void line(const std::string& text); //Raw log: PC time + the line, good or bad
         void packet(const TelemetryPacket &p, const RxLine& rx); //One CSV row
         ~SessionLog();          //Closes both files
@@ -23,18 +23,23 @@ inline long long SessionLog::now_ms(){
     return std::chrono::duration_cast<std::chrono::milliseconds>
     (std::chrono::system_clock::now().time_since_epoch()).count();
 }
-inline bool SessionLog::open(){
+// base: the session's file name without the _raw.log / _decoded.csv ending, e.g. "logs/20261203_170000".
+// Empty: a new name from the current time. If the files already exist (the receiver was restarted
+// for the same session) both are appended to, and the CSV header is not written again.
+inline bool SessionLog::open(const std::string& base){
     std::error_code ec;
     std::filesystem::create_directories("logs", ec);   // error_code version: reports failure instead of throwing
     if(ec) return false;
     std::time_t now = std::time(nullptr);
     char stamp[32];
     std::strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", std::localtime(&now));
-    std::string base = std::string("logs/") + stamp;
-    raw = std::fopen((base + "_raw.log").c_str(), "w");
-    csv = std::fopen((base + "_decoded.csv").c_str(), "w");
+    std::string name = base.empty() ? std::string("logs/") + stamp : base;
+    std::error_code size_ec;   // set if the CSV doesn't exist yet
+    bool fresh = std::filesystem::file_size(name + "_decoded.csv", size_ec) == 0 || size_ec;
+    raw = std::fopen((name + "_raw.log").c_str(), "a");
+    csv = std::fopen((name + "_decoded.csv").c_str(), "a");
     if(!raw || !csv) return false;
-    std::fprintf(csv, "pc_time_ms,time_s,flight_state,state_name,batt_v,baro_pressure_hpa,baro_alt_m,baro_temp_c,"
+    if(fresh) std::fprintf(csv, "pc_time_ms,time_s,flight_state,state_name,batt_v,baro_pressure_hpa,baro_alt_m,baro_temp_c,"
     "accel_x_g,accel_y_g,accel_z_g,accel_mag_g,gyro_x_dps,gyro_y_dps,gyro_z_dps,"
     "mag_x_gauss,mag_y_gauss,mag_z_gauss,gps_fix,gps_sats,gps_lat,gps_lon,gps_alt_m,"
     "gps_speed_ms,gps_vel_north_ms,gps_vel_east_ms,gps_vel_down_ms,gps_heading_deg,"

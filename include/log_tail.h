@@ -11,6 +11,7 @@ class LogTail{
 
     public:
     bool follow_newest(const std::string& folder); // open the newest *_raw.log if it isn't already open
+    bool follow(const std::string& raw_path);      // open exactly this log (the one we told the receiver to write)
     bool next_line(std::string& out);
     const std::string& current() const { return path;}
     ~LogTail();
@@ -38,6 +39,19 @@ inline bool LogTail::follow_newest(const std::string& folder){
         return file != nullptr;
     }
     
+}
+// Follows one named file, e.g. the session the display started the receiver with. Unlike
+// follow_newest, it never switches to another file, so a restarted receiver (which appends to the
+// same file) doesn't reset the display. False until the file exists; call it again later.
+inline bool LogTail::follow(const std::string& raw_path){
+    if(raw_path == path && file) return true;
+    std::FILE* f = std::fopen(raw_path.c_str(), "rb");
+    if(!f) return false;
+    if(file) std::fclose(file);
+    file = f;
+    path = raw_path;
+    reader = LineReader();
+    return true;
 }
 inline bool LogTail::next_line(std::string& out){
     if(!file) return false;

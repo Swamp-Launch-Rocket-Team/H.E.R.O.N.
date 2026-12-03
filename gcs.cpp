@@ -40,6 +40,18 @@ int main(int argc, char** argv){
         return 1;
     }
     HANDLE stop = CreateEventA(nullptr, FALSE, FALSE, "Local\\HERON_rx_stop");
+    // Arguments: [PORT] [--log NAME]. No port: read lines from stdin (fake_rx.exe | gcs.exe).
+    // --log NAME: write NAME_raw.log and NAME_decoded.csv, appending if they exist, so a restarted
+    // receiver carries on the same session. Without it, a new logs/YYYYMMDD_HHMMSS name.
+    std::string port, log_name;
+    for(int i = 1; i < argc; i++){
+        std::string arg = argv[i];
+        if(arg == "--log"){
+            if(i + 1 >= argc){ std::fprintf(stderr, "--log needs a name\n"); return 1; }
+            log_name = argv[++i];
+        }
+        else port = arg;
+    }
     SessionLog log;
     LineReader reader;
     RxLine rx;
@@ -50,7 +62,7 @@ int main(int argc, char** argv){
     size_t skippedLines = 0;
     size_t wrongSizePkt = 0;
     
-    if(!log.open()){
+    if(!log.open(log_name)){
         std::fprintf(stderr, "Could not open the log files in logs/\n");
         return 1;
     }
@@ -78,8 +90,7 @@ int main(int argc, char** argv){
         log.packet(pkt,rx);
     };
     
-    if(argc > 1){
-        std::string port = argv[1];
+    if(!port.empty()){
         HANDLE h = INVALID_HANDLE_VALUE;      // INVALID = "port not open"
         
         while(true){
