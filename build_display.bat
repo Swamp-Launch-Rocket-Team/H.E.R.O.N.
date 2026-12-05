@@ -19,6 +19,8 @@ if not exist obj\rlImGui.o (
 )
 
 echo Building display.exe
+rem App icon and version details, linked in with the other objects in obj\
+windres -I resources resources\heron.rc -O coff -o obj\heron_res.o || exit /b 1
 set OBJS=
 for %%o in (obj\*.o) do set OBJS=!OBJS! %%o
 g++ -g -Wall -Wextra -std=c++17 -I include -I third_party\imgui-master ^

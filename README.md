@@ -188,6 +188,7 @@ Each check prints PASS or FAIL, and the exit code is the number of failures.
 | `include/map_image.h` | Loads the map image for the ground track |
 | `maps/` | Test-site map; the downloaded `live_site` map is saved here too (not uploaded to GitHub) |
 | `resources/models/` | Rocket 3D models by Will Huff (see `SOURCE.txt`) |
+| `resources/heron.rc`, `heron.ico`, `heron_icon.png` | App icon (title bar, taskbar, the exe in Explorer) and version details, built in by `windres`. To change the icon, replace `heron_icon.png` and remake `heron.ico` from it with every size from 16 to 256 px |
 | `run.bat`, `build_display.bat` | Debug build and launch |
 | `build_release.bat` | Standalone build into `dist\HERON\` |
 | `third_party/` | Dear ImGui, ImPlot, rlImGui, stb, and raylib 6.2 source (used only by `build_release.bat`) |

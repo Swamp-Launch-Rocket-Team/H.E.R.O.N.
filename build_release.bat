@@ -49,6 +49,8 @@ if exist dist rmdir /s /q dist
 mkdir %OUT% || exit /b 1
 
 echo Building HERON.exe
+rem App icon and version details, linked in with the other objects in obj_release\
+windres -I resources resources\heron.rc -O coff -o obj_release\heron_res.o || exit /b 1
 set OBJS=
 for %%o in (obj_release\*.o) do set OBJS=!OBJS! %%o
 for %%o in (obj_release\raylib\*.o) do set OBJS=!OBJS! %%o
