@@ -6,6 +6,7 @@ dist/
 logs/
 *.exe
 maps/live_site.*
+maps/site_*
 # local firmware copy and ImGui window layout
 bench/
 imgui.ini   

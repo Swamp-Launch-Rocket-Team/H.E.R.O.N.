@@ -14,6 +14,7 @@ class LogTail{
     bool follow(const std::string& raw_path);      // open exactly this log (the one we told the receiver to write)
     bool next_line(std::string& out);
     const std::string& current() const { return path;}
+    void close(){ if(file) std::fclose(file); file = nullptr; path.clear(); reader = LineReader(); } // next follow reopens from the start
     ~LogTail();
 };
 

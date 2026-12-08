@@ -33,6 +33,8 @@ struct FlightStats{
     int       reboots = 0;
     int       reboots_at_liftoff = 0; // reboots seen before liftoff; more than this = rebooted in flight
     int       false_starts = 0;       // launches the rocket took back (handling on the pad)
+    int       flights_ended = 0;      // flights over because the board restarted after LANDED
+    uint8_t   last_state = STATE_PAD; // flight state of the previous packet
     double t_plus_s = 0; //time since liftoff
     double vspeed_ms = 0; // m/s, up is positive
     double accel_total_g = 0;
@@ -115,6 +117,19 @@ inline void update_stats(FlightStats& s, const TelemetryPacket& p, long long pc_
         s.fc_offset_ms = (s.last_fc_ms + s.fc_offset_ms) + (pc_ms - s.last_pc_ms) - p.timestamp_ms;
         s.reboots++;
         s.recent.clear();
+        // Restarted after LANDED: the board was switched off and on (recovery, or getting ready to
+        // fly again), not a brownout in flight. The flight is over, so don't carry its T+ on into
+        // the next one (on 12/5 T+ kept counting to 2798 s on the pad). A new pad reference too:
+        // the next pad may not be at the same height. The map origin and track stay.
+        if (s.launched && s.last_state == STATE_LANDED) {
+            s.launched = false;
+            s.liftoff_ms = 0;
+            s.t_plus_s = 0;
+            s.peak_agl_m = 0;
+            s.have_pad = false;
+            s.have_pad_pos = false;
+            s.flights_ended++;
+        }
     }
     s.t_ms = p.timestamp_ms + s.fc_offset_ms;
     s.last_fc_ms = p.timestamp_ms;  s.last_pc_ms = pc_ms;  s.have_fc = true;
@@ -150,4 +165,5 @@ inline void update_stats(FlightStats& s, const TelemetryPacket& p, long long pc_
     if(s.recent.size() > VSPEED_WINDOW) s.recent.pop_front();
     s.vspeed_ms = slope_of(s.recent);
     s.accel_total_g = std::sqrt(p.accel_x_g*p.accel_x_g + p.accel_y_g*p.accel_y_g + p.accel_z_g*p.accel_z_g);
+    s.last_state = p.flight_state;
 }

@@ -53,6 +53,28 @@ inline void OrientationTracker::on_packet(const TelemetryPacket& p, const Flight
     to = target;
     t_packet_ms = pc_ms;
 }
+// Where to draw the rocket between packets. Packets come every 0.5 s, so at 100 m/s the rocket
+// would jump 50 m at a time: glide from where it was drawn to the new position over one packet
+// interval instead (it's drawn one interval behind, as the orientation is 0.2 s behind).
+struct PositionTracker {
+    Vector3 from{}, to{};
+    long long t_packet_ms = 0;
+    float glide_ms = 500;
+    bool have = false;
+    void on_packet(Vector3 p, long long pc_ms){
+        // First position, or a jump no flight makes in one packet (first GPS fix): just go there
+        if(!have || Vector3Distance(p, to) > 300.0f){ from = to = p; t_packet_ms = pc_ms; have = true; return; }
+        from = at(pc_ms);
+        to = p;
+        glide_ms = Clamp((float)(pc_ms - t_packet_ms), 100.0f, 1000.0f);
+        t_packet_ms = pc_ms;
+    }
+    Vector3 at(long long now_ms) const {
+        float t = Clamp((now_ms - t_packet_ms) / glide_ms, 0.0f, 1.0f);
+        return Vector3Lerp(from, to, t);
+    }
+};
+
 inline Quaternion OrientationTracker::at(long long now_ms) const{
     float t = Clamp((now_ms-t_packet_ms)/200.0,0,1);
     return QuaternionSlerp(from,to,t);

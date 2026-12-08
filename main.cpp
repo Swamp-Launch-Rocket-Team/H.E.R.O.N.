@@ -7,6 +7,8 @@
 #include <rasalhague_packet.h>
 #include <session_log.h>
 #include <log_tail.h>
+#include <flight_stats.h>
+#include <replay.h>
 #include <filesystem>
 #include <cstdio>
 #include <cstring>
@@ -174,7 +176,81 @@ static void test_session_log_append(){
     std::filesystem::remove(base + "_decoded.csv", ec);
 }
 
+// update_stats with made-up packets: fc_ms is the board's clock, pc_ms the PC's
+static TelemetryPacket pkt_at(uint32_t fc_ms, uint8_t state, float baro_alt){
+    TelemetryPacket p{};
+    p.timestamp_ms = fc_ms; p.flight_state = state; p.baro_alt_m = baro_alt;
+    return p;
+}
+static void test_flight_stats_reboots(){
+    // Reboot in flight: the board comes back in PAD, the flight carries on
+    FlightStats s;
+    long long pc = 1000000;
+    for(uint32_t t = 0; t <= 5000; t += 500, pc += 500) update_stats(s, pkt_at(t, STATE_PAD, 10), pc);
+    update_stats(s, pkt_at(5500, STATE_BOOST, 60), pc += 500);
+    update_stats(s, pkt_at(6000, STATE_COAST, 200), pc += 500);
+    update_stats(s, pkt_at(1100, STATE_PAD, 250), pc += 1300);      // brownout, 1.3 s restart
+    expect(s.launched && s.reboots == 1, "reboot in flight: still launched");
+    expect(s.t_plus_s > 1.5, "reboot in flight: T+ keeps counting");
+    expect(s.peak_agl_m > 200, "reboot in flight: peak kept");
+
+    // Landed, then switched off and on: that flight is over
+    update_stats(s, pkt_at(1600, STATE_DESCENT, 100), pc += 500);
+    for(uint32_t t = 2100; t <= 8100; t += 500) update_stats(s, pkt_at(t, STATE_LANDED, 12), pc += 500);
+    update_stats(s, pkt_at(1100, STATE_PAD, 12), pc += 60000);      // board restarted a minute later
+    expect(!s.launched && s.flights_ended == 1 && s.false_starts == 0, "reboot after LANDED: flight over, not a false start");
+    expect(s.t_plus_s == 0 && s.peak_agl_m == 0, "reboot after LANDED: T+ and peak reset");
+    expect(s.have_pad && s.agl_m == 0, "reboot after LANDED: new pad reference");
+    // Second flight from the new pad gets its own T+
+    for(uint32_t t = 1600; t <= 4100; t += 500) update_stats(s, pkt_at(t, STATE_PAD, 12), pc += 500);
+    update_stats(s, pkt_at(4600, STATE_BOOST, 40), pc += 500);
+    update_stats(s, pkt_at(5100, STATE_COAST, 90), pc += 500);
+    expect(s.launched && s.t_plus_s > 0.4 && s.t_plus_s < 0.6, "second flight: T+ from its own liftoff");
+
+    // A launch taken back on the pad is still a false start
+    FlightStats f;
+    pc = 0;
+    for(uint32_t t = 0; t <= 2000; t += 500) update_stats(f, pkt_at(t, STATE_PAD, 10), pc += 500);
+    update_stats(f, pkt_at(2500, STATE_BOOST, 10), pc += 500);
+    update_stats(f, pkt_at(3000, STATE_PAD, 10), pc += 500);
+    expect(!f.launched && f.false_starts == 1 && f.flights_ended == 0, "launch taken back: false start");
+}
+// Replay finds both flights in a log with a power cycle between them
+static void test_replay_two_flights(){
+    std::string path = "replay_test_raw.log";
+    std::FILE* out = std::fopen(path.c_str(), "wb");
+    long long pc = 1000000;
+    auto put = [&](uint32_t fc, uint8_t state, float alt){
+        TelemetryPacket p = pkt_at(fc, state, alt);
+        uint8_t bytes[TELEMETRY_PACKET_SIZE];
+        std::memcpy(bytes, &p, sizeof bytes);            // packed: the same bytes the radio sends
+        std::fprintf(out, "%lld\t{\"type\":\"rx\",\"rssi\":-80.0,\"snr\":9.0,\"hex\":\"%s\"}\n",
+                     pc, bytes_to_hex(bytes, sizeof bytes).c_str());
+        pc += 500;
+    };
+    for(int flight = 0; flight < 2; flight++){
+        uint32_t t = 1100;
+        for(int i = 0; i < 10; i++, t += 500) put(t, STATE_PAD, 10);
+        put(t, STATE_BOOST, 80); t += 500;
+        put(t, STATE_COAST, 300); t += 500;
+        put(t, STATE_DESCENT, 150); t += 500;
+        put(t, STATE_LANDED, 10); t += 500;
+        pc += 30000;                                    // switched off for 30 s
+    }
+    std::fclose(out);
+    Replay r; std::string err;
+    bool ok = r.load(path, err);
+    expect(ok && r.packets == 28, "replay: loads the made-up log");
+    std::string names;
+    for(const ReplayEvent& e : r.events) names += e.name + ",";
+    expect(names == "Liftoff 1,Apogee 1,Landed 1,Liftoff 2,Apogee 2,Landed 2,", "replay: finds both flights");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 int main(){
+    test_flight_stats_reboots();
+    test_replay_two_flights();
     test_line_reader();
     test_parse_rx_line();
     test_hex();

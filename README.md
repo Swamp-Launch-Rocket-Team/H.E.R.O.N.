@@ -83,11 +83,11 @@ Below it, four panels:
 | Graphs (left) | Height above the pad, vertical speed (barometer and GPS) and total acceleration against T+. Tick boxes hide each graph; **Follow** keeps the last 30 seconds in view (dragging a graph turns it off). |
 | Ground track (middle) | A satellite map around the pad with the pad, the rocket, the ground station and the rocket's track after launch (see below) |
 | Data (top right) | **Flight**: time since the last packet, flight computer clock, T+ (time since launch), flight state (and how many times the flight computer rebooted)<br>**Altitude**: barometric altitude, vertical speed, height above the pad, peak altitude, GPS climb rate, temperature, air pressure<br>**Health and Link**: battery voltage, signal strength (RSSI), signal quality (SNR), callsign<br>**GPS**: GPS altitude, fix type and satellite count, position (click it to copy), ground speed and heading<br>**IMU**: total acceleration and each axis (in g), rotation rate |
-| Rocket (bottom right) | A 3D model of the rocket that turns with the telemetry. Drag inside the panel to orbit the camera. |
+| Rocket (bottom right) | A 3D model of the rocket, turning with the telemetry and flying where it really is: over the site's satellite map (GPS for position, barometer for height), with its flight path in orange, the pad as a red disc, the ground station as a green cube and compass points on the horizon. The camera follows the rocket: drag inside the panel to orbit, scroll to zoom from right next to it out to the whole flight. Without a map of the site it flies over a grid. |
 
 About the ground track:
 
-- The map is downloaded from USGS satellite imagery (about 4 km around the pad) when the first good GPS position arrives, and saved as `maps\live_site.jpg`. This needs an internet connection; without one, the test-site map in `maps\` is shown instead.
+- The map is USGS satellite imagery about 4 km around the pad. When the first good GPS position arrives, the dashboard uses a map already saved in `maps\` that covers the site, or downloads one and saves it as `maps\site_<lat>_<lon>.jpg`, so each site is downloaded once and then works offline. Downloading needs an internet connection: to have the launch site's map with no signal on the day, open the dashboard (or replay a log from that site) somewhere with internet beforehand. A replay from another site picks that site's map the same way.
 - Positions are in metres east and north of the first good GPS position of the session (normally the pad; the receiver's if the rocket has no fix yet), and the map stays put. The ground track works even if the dashboard is started after launch.
 - While the rocket is on the pad or has landed, its marker shows its position averaged over 30 seconds, because a GPS that isn't moving still wanders a few metres. The ground station marker is averaged the same way. A jump of more than 30 m counts as a real move and shows up straight away.
 - Only GPS fixes from 6 or more satellites are used on the map. Fixes from fewer satellites can be hundreds of metres off. When the latest fix has fewer, it is drawn as a hollow grey **Rocket (low-quality fix)** marker and the Data panel says it is not used on the map; it never moves the pad, the track or the averaged marker. The copy button always copies the latest position whatever its quality.
@@ -110,6 +110,14 @@ Disconnecting and connecting again, or the receiver being restarted after a cras
 
 The `logs` folder is not uploaded to GitHub, so copy out any flights you want to keep.
 
+## Replay a saved session
+
+Any `_raw.log` can be played back on the dashboard, exactly as it looked live: same packets, same signal drops, same flight computer reboots.
+
+- **Replay** in the top bar lists every saved session in `logs` (subfolders too), newest first. Or drag a `_raw.log` (or its `_decoded.csv`) onto the window, or start it with `HERON.exe --replay <path to the _raw.log>`.
+- An orange **REPLAY** bar appears under the Receiver bar: **Play/Pause**, speed (1x to 100x), a slider to move through the log, and **Liftoff**, **Apogee** and **Landed** buttons that jump to just before each one (found from the log itself; a bench test has no Apogee button).
+- **Back to live** returns to the receiver. A receiver that was running keeps logging during a replay, and the dashboard catches up with everything it missed.
+
 ## Troubleshooting
 
 | You see | What to do |
@@ -119,7 +127,7 @@ The `logs` folder is not uploaded to GitHub, so copy out any flights you want to
 | `'run.bat' is not recognized` | In PowerShell, type `.\run.bat`. Otherwise you're not in the HERON folder (step 2). |
 | A popup saying a `.dll` was not found (for example `libraylib.dll`) | raylib isn't installed (setup step 2) or PATH isn't set (setup step 3). |
 | `cannot find -lraylib` or `raylib.h: No such file` while building | raylib isn't installed (setup step 2). |
-| The ground track shows the test-site map instead of the launch site | No internet connection when the first GPS position arrived. The track and markers still work; restart the dashboard once you're online to download the map. |
+| The ground track has no map, or the test-site map instead of the launch site | No saved map of this site, and no internet connection when the first GPS position arrived. The track and markers still work; restart the dashboard (or replay the log) once you're online and the map is downloaded and kept. |
 | The bar stays on **Waiting for COM6** | Wrong port, or another program has the port open. Close any serial monitors, then pick the port marked **(H.E.R.O.N board)** and press **Connect**. |
 | The dropdown says **no COM ports**, or no port is marked (H.E.R.O.N board) | The board isn't plugged in or isn't running its program. A port marked (bootloader) means it's in flashing mode: press its RESET button. |
 | Red: **another receiver is already running** | A receiver from an earlier session is still going (for example one started by hand with `gcs.exe COM6`). Close it, then press **Connect**. |
@@ -180,13 +188,14 @@ Each check prints PASS or FAIL, and the exit code is the number of failures.
 | `include/line_reader.h` | Splits incoming bytes into lines |
 | `include/session_log.h` | Writes the raw log and the CSV |
 | `include/log_tail.h` | Lets the dashboard follow a log as it's written: the session it started, or the newest one |
+| `include/replay.h` | Plays a saved `_raw.log` back through the dashboard on its own clock (Replay menu); finds liftoff, apogee and landing in it |
 | `include/flight_stats.h` | Height above pad, peak altitude, vertical speed, T+, flight computer reboots; ground-track positions and smoothing |
 | `include/history.h` | Data behind the graphs |
-| `include/orientation.h` | Works out the rocket's orientation from the telemetry for the 3D view |
-| `include/rocket_view.h` | The 3D rocket panel |
+| `include/orientation.h` | Works out the rocket's orientation from the telemetry for the 3D view, and glides its position between packets |
+| `include/rocket_view.h` | The 3D rocket panel: the rocket over the site map, its path, pad, ground station, compass |
 | `include/map_box.h`, `map_download.cpp` | Downloads the USGS map around the pad (`map_download.cpp` is separate because `windows.h` clashes with raylib) |
 | `include/map_image.h` | Loads the map image for the ground track |
-| `maps/` | Test-site map; the downloaded `live_site` map is saved here too (not uploaded to GitHub) |
+| `maps/` | Test-site map; downloaded site maps (`site_<lat>_<lon>`, and `live_site` from older versions) are saved here too and reused offline (not uploaded to GitHub) |
 | `resources/models/` | Rocket 3D models by Will Huff (see `SOURCE.txt`) |
 | `resources/heron.rc`, `heron.ico`, `heron_icon.png` | App icon (title bar, taskbar, the exe in Explorer) and version details, built in by `windres`. To change the icon, replace `heron_icon.png` and remake `heron.ico` from it with every size from 16 to 256 px |
 | `run.bat`, `build_display.bat` | Debug build and launch |

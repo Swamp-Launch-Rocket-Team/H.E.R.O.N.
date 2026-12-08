@@ -31,6 +31,8 @@ inline bool fillMapImage(MapImage& image, const char* jpg_path, const char* txt_
     img.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
     image.tex = LoadTextureFromImage(img);   // copies the pixels to the GPU
     stbi_image_free(pixels);
-    SetTextureFilter(image.tex, TEXTURE_FILTER_BILINEAR);
+    // Mipmaps: the 3D view sees the map at a low angle, where a 4096 px image without them shimmers
+    GenTextureMipmaps(&image.tex);
+    SetTextureFilter(image.tex, TEXTURE_FILTER_TRILINEAR);
     return image.tex.id != 0;
 }
