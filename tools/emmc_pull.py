@@ -181,7 +181,25 @@ def ground_packets(stem):
             out.append(bytes.fromhex(h))
     return out
 
+def find_log(stem):
+    """A log stem as given, or the same log name in the other logs folder (logs/ vs dist/HERON/logs/:
+    the release build writes to dist/HERON/logs). Accepts a stem with or without _decoded.csv/_raw.log."""
+    import os
+    for suffix in ('_decoded.csv', '_raw.log'):
+        if stem.endswith(suffix):
+            stem = stem[:-len(suffix)]
+    if os.path.exists(stem + '_decoded.csv') or os.path.exists(stem + '_raw.log'):
+        return stem
+    name = os.path.basename(stem.replace('\\', '/'))
+    for folder in ('logs', os.path.join('dist', 'HERON', 'logs')):
+        cand = os.path.join(folder, name)
+        if os.path.exists(cand + '_decoded.csv'):
+            print('(found %s in %s)' % (name, folder))
+            return cand
+    raise SystemExit('log %s not found (looked in logs/ and dist/HERON/logs/)' % name)
+
 def check(emmc, stem):
+    stem = find_log(stem)
     bins = sorted(glob.glob(os.path.join(emmc, '*.bin'))) if os.path.isdir(emmc) else [emmc]
     if not bins:
         sys.exit('no .bin files in ' + emmc)
